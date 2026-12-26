@@ -122,7 +122,7 @@ export default class Editor extends NestedData {
 	private _events: Record<string, Function[]> = {};
 	private _validators: IGlobalValidator[] = [];
 	private _validatorsAfterFields: IGlobalValidator[] = [];
-	private _tryCatch: boolean = false;
+	private _tryCatch: boolean = true;
 	private _knexTransaction: Knex | null = null;
 	private _uploadData: IUpload | null = null;
 	private _debug: boolean = false;
