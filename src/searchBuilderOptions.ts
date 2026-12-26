@@ -253,11 +253,8 @@ export default class SearchBuilderOptions {
 		// First get a value for `value`. This can be retrieved from either the
 		//  SearchBuilderOptions or the fieldName if it has not been declared
 		if (this._value === undefined) {
-			let sbopts = options
-			value =
-				sbopts.label() !== undefined
-					? sbopts.label()[0]
-					: (value = field.name());
+			let sbopts = options;
+			value = sbopts.label() !== undefined ? sbopts.label()[0] : (value = field.name());
 		}
 		// Otherwise we can just get it from the value that has been defined
 		else {
@@ -281,11 +278,7 @@ export default class SearchBuilderOptions {
 				? editor.readTable()[0]
 				: editor.table()[0];
 
-		if (
-			leftJoinIn !== undefined &&
-			leftJoinIn !== null &&
-			this._leftJoin === undefined
-		) {
+		if (leftJoinIn !== undefined && leftJoinIn !== null && this._leftJoin === undefined) {
 			join = leftJoinIn;
 		}
 
@@ -313,7 +306,8 @@ export default class SearchBuilderOptions {
 		let res = await query;
 		let out = [];
 
-		// Create the output array and add the values of count, label, total and value for each unique entry
+		// Create the output array and add the values of count, label, total and
+		// value for each unique entry
 		for (let recordCou of res) {
 			out.push({
 				value: recordCou.value,
@@ -333,4 +327,273 @@ export default class SearchBuilderOptions {
 
 		return out;
 	}
+}
+
+/**
+ * This function constructs the queries that are required to implement
+ * SearchBuilder filtering It is given as a function rather than a method so
+ * that the scope of the function can be set to the correct query
+ *
+ * @param sbData The criteria that has to have conditions created for it
+ * @param host Host Editor instance
+ * @returns The new query with added where conditions
+ */
+export function constructSearchBuilderQuery(this: Knex.QueryBuilder, sbData: any, host: Editor) {
+	// The first where condition has to be a normal where rather than an
+	// orwhere. Therefore we have to track that we have added a where condition
+	// before there is an attempt to create a new orwhere
+	let first = true;
+
+	// Iterate over every group or criteria in the current group
+	for (let crit of sbData.criteria) {
+		// If criteria is defined then this must be a group
+		if (crit.criteria !== undefined) {
+			// Check if this is the first, or if it is and logic
+			if (sbData.logic === 'AND' || first) {
+				// Call the function for the next group
+				this.where((q) => constructSearchBuilderQuery.apply(q, [crit, host]));
+				// Set first to false so that in future only the logic is
+				// checked
+				first = false;
+			}
+			else {
+				// Call the function for the next group, OR logic in this block
+				this.orWhere((q) => constructSearchBuilderQuery.apply(q, [crit, host]));
+			}
+		}
+		else if (
+			crit.condition !== undefined &&
+			(crit.value1 !== undefined || crit.condition === 'null' || crit.condition === '!null')
+		) {
+			let val1 = crit.value1;
+			let val2 = crit.value2;
+
+			if (
+				(val1 === undefined || val1.length === 0) &&
+				crit.condition !== 'null' &&
+				crit.condition !== '!null'
+			) {
+				continue;
+			}
+			if (
+				(val2 === undefined || val2.length === 0) &&
+				(crit.condition === 'between' || crit.condition === '!between')
+			) {
+				continue;
+			}
+
+			// This will throw if the requested data point hasn't been
+			// registered
+			let field = host.field(crit.origData as string);
+
+			// Switch on the condition that has been passed in
+			switch (crit.condition) {
+				case '=':
+					// Check if this is the first, or if it is and logic
+					if (sbData.logic === 'AND' || first) {
+						// Call the where function for this condition
+						this.where(field.dbField(), val1);
+						// Set first to false so that in future only the logic
+						// is checked
+						first = false;
+					}
+					else {
+						// Call the orWhere function - has to be or logic in
+						// this block
+						this.orWhere(field.dbField(), val1);
+					}
+					break;
+				case '!=':
+					if (sbData.logic === 'AND' || first) {
+						this.whereNot(field.dbField(), val1);
+						first = false;
+					}
+					else {
+						this.orWhere((q) => q.whereNot(field.dbField(), val1));
+					}
+					break;
+				case 'contains':
+					if (sbData.logic === 'AND' || first) {
+						this.where(field.dbField(), 'LIKE', '%' + val1 + '%');
+						first = false;
+					}
+					else {
+						this.orWhere((q) => q.where(field.dbField(), 'LIKE', '%' + val1 + '%'));
+					}
+					break;
+				case '!contains':
+					if (sbData.logic === 'AND' || first) {
+						this.where(field.dbField(), 'NOT LIKE', '%' + val1 + '%');
+						first = false;
+					}
+					else {
+						this.orWhere((q) => q.where(field.dbField(), 'LIKE', '%' + val1 + '%'));
+					}
+					break;
+				case 'starts':
+					if (sbData.logic === 'AND' || first) {
+						this.where(field.dbField(), 'LIKE', val1 + '%');
+						first = false;
+					}
+					else {
+						this.orWhere((q) => q.where(field.dbField(), 'LIKE', val1 + '%'));
+					}
+					break;
+				case '!starts':
+					if (sbData.logic === 'AND' || first) {
+						this.where(field.dbField(), 'NOT LIKE', val1 + '%');
+						first = false;
+					}
+					else {
+						this.orWhere((q) => q.where(field.dbField(), 'LIKE', val1 + '%'));
+					}
+					break;
+				case 'ends':
+					if (sbData.logic === 'AND' || first) {
+						this.where(field.dbField(), 'LIKE', '%' + val1);
+						first = false;
+					}
+					else {
+						this.orWhere((q) => q.where(field.dbField(), 'LIKE', '%' + val1));
+					}
+					break;
+				case '!ends':
+					if (sbData.logic === 'AND' || first) {
+						this.where(field.dbField(), 'NOT LIKE', '%' + val1);
+						first = false;
+					}
+					else {
+						this.orWhere((q) => q.where(field.dbField(), 'LIKE', '%' + val1));
+					}
+					break;
+				case '<':
+					if (sbData.logic === 'AND' || first) {
+						this.where(field.dbField(), '<', val1);
+						first = false;
+					}
+					else {
+						this.orWhere((q) => q.where(field.dbField(), '<', val1));
+					}
+					break;
+				case '<=':
+					if (sbData.logic === 'AND' || first) {
+						this.where(field.dbField(), '<=', val1);
+						first = false;
+					}
+					else {
+						this.orWhere((q) => q.where(field.dbField(), '<=', val1));
+					}
+					break;
+				case '>=':
+					if (sbData.logic === 'AND' || first) {
+						this.where(field.dbField(), '>=', val1);
+						first = false;
+					}
+					else {
+						this.orWhere((q) => q.where(field.dbField(), '>=', val1));
+					}
+					break;
+				case '>':
+					if (sbData.logic === 'AND' || first) {
+						this.where(field.dbField(), '>', val1);
+						first = false;
+					}
+					else {
+						this.orWhere((q) => q.where(field.dbField(), '>', val1));
+					}
+					break;
+				case 'between':
+					if (sbData.logic === 'AND' || first) {
+						this.whereBetween(field.dbField(), [
+							isNaN(val1) ? val1 : +val1,
+							isNaN(val2) ? val2 : +val2
+						]);
+						first = false;
+					}
+					else {
+						this.orWhere((q) =>
+							q.whereBetween(field.dbField(), [
+								isNaN(val1) ? val1 : +val1,
+								isNaN(val2) ? val2 : +val2
+							])
+						);
+					}
+					break;
+				case '!between':
+					if (sbData.logic === 'AND' || first) {
+						this.whereNotBetween(field.dbField(), [
+							isNaN(val1) ? val1 : +val1,
+							isNaN(val2) ? val2 : +val2
+						]);
+						first = false;
+					}
+					else {
+						this.orWhere((q) =>
+							q.whereNotBetween(field.dbField(), [
+								isNaN(val1) ? val1 : +val1,
+								isNaN(val2) ? val2 : +val2
+							])
+						);
+					}
+					break;
+				case 'null':
+					if (sbData.logic === 'AND' || first) {
+						this.where((q) => {
+							q.whereNull(field.dbField());
+							if (
+								!crit.type.includes('date') &&
+								!crit.type.includes('moment') &&
+								!crit.type.includes('luxon')
+							) {
+								q.orWhere(field.dbField(), '');
+							}
+						});
+						first = false;
+					}
+					else {
+						this.where((q) => {
+							q.orWhere((r) => r.whereNull(field.dbField()));
+							if (
+								!crit.type.includes('date') &&
+								!crit.type.includes('moment') &&
+								!crit.type.includes('luxon')
+							) {
+								q.orWhere((r) => r.where(field.dbField(), ''));
+							}
+						});
+					}
+					break;
+				case '!null':
+					if (sbData.logic === 'AND' || first) {
+						this.where((q) => {
+							q.whereNotNull(field.dbField());
+							if (
+								!crit.type.includes('date') &&
+								!crit.type.includes('moment') &&
+								!crit.type.includes('luxon')
+							) {
+								q.whereNot(field.dbField(), '');
+							}
+						});
+						first = false;
+					}
+					else {
+						this.where((q) => {
+							q.orWhere((q) => q.whereNotNull(field.dbField()));
+							if (
+								!crit.type.includes('date') &&
+								!crit.type.includes('moment') &&
+								!crit.type.includes('luxon')
+							) {
+								q.orWhere((q) => q.whereNot(field.dbField(), ''));
+							}
+						});
+					}
+					break;
+				default:
+					break;
+			}
+		}
+	}
+	return this;
 }

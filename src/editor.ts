@@ -15,7 +15,7 @@ import {
 } from './interface.js';
 import Mjoin from './mjoin.js';
 import NestedData from './nestedData.js';
-import { constructSearchBuilderQuery } from './searchPaneOptions.js';
+import { constructSearchBuilderQuery } from './searchBuilderOptions.js';
 import { IUpload } from './upload.js';
 
 /**
@@ -1270,7 +1270,7 @@ export default class Editor extends NestedData {
 				// Run the above function for the first level of the searchBuilder data
 				if (http.searchBuilder.criteria !== undefined) {
 					query = constructSearchBuilderQuery.apply(query, [
-						http.searchBuilder
+						http.searchBuilder, this
 					]);
 				}
 			}
@@ -2344,7 +2344,7 @@ export default class Editor extends NestedData {
 			if (http.searchBuilder.criteria !== undefined) {
 				filtered = true;
 				query = constructSearchBuilderQuery.apply(query, [
-					http.searchBuilder
+					http.searchBuilder, this
 				]);
 			}
 		}
